@@ -25,4 +25,32 @@ class LineNumbersTest {
         assertEquals(CursorLocation(line = 1, column = 3), cursorLocation(text, TextRange(2)))
         assertEquals(CursorLocation(line = 2, column = 2), cursorLocation(text, TextRange(4)))
     }
+
+    @Test
+    fun queryMatchesSupportsCaseSensitivity() {
+        val text = "Note note NOTE"
+
+        assertEquals(
+            listOf(TextRange(0, 4), TextRange(5, 9), TextRange(10, 14)),
+            queryMatches(text, "note"),
+        )
+        assertEquals(
+            listOf(TextRange(5, 9)),
+            queryMatches(text, "note", ignoreCase = false),
+        )
+    }
+
+    @Test
+    fun queryMatchesSupportsWholeWord() {
+        val text = "note notebook note-taking note"
+
+        assertEquals(
+            listOf(TextRange(0, 4), TextRange(5, 9), TextRange(14, 18), TextRange(26, 30)),
+            queryMatches(text, "note"),
+        )
+        assertEquals(
+            listOf(TextRange(0, 4), TextRange(26, 30)),
+            queryMatches(text, "note", wholeWord = true),
+        )
+    }
 }

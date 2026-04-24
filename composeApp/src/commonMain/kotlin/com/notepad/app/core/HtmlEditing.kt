@@ -3,8 +3,6 @@ package com.notepad.app.core
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 
-private const val HtmlIndentUnit = "    "
-
 private val HtmlTokenRegex = Regex("""<[^>]+>""")
 private val HtmlClosingTagRegex = Regex("""^</\s*[A-Za-z][A-Za-z0-9:-]*""")
 private val HtmlVoidElements = setOf(
@@ -33,19 +31,25 @@ enum class HtmlEditCommand {
 fun applyHtmlEditCommand(
     value: TextFieldValue,
     command: HtmlEditCommand,
+    tabSize: Int = 4,
 ): TextFieldValue? {
     if (value.composition != null) {
         return null
     }
 
+    val indentUnit = " ".repeat(tabSize.coerceIn(2, 8))
+
     return when (command) {
-        HtmlEditCommand.InsertLineBreak -> insertHtmlLineBreak(value)
-        HtmlEditCommand.Indent -> indentHtmlSelection(value)
-        HtmlEditCommand.Unindent -> unindentHtmlSelection(value)
+        HtmlEditCommand.InsertLineBreak -> insertHtmlLineBreak(value, indentUnit)
+        HtmlEditCommand.Indent -> indentHtmlSelection(value, indentUnit)
+        HtmlEditCommand.Unindent -> unindentHtmlSelection(value, indentUnit)
     }
 }
 
-private fun insertHtmlLineBreak(value: TextFieldValue): TextFieldValue {
+private fun insertHtmlLineBreak(
+    value: TextFieldValue,
+    indentUnit: String,
+): TextFieldValue {
     val selectionStart = value.selection.min
     val selectionEnd = value.selection.max
     val textWithoutSelection = buildString(value.text.length - (selectionEnd - selectionStart)) {
@@ -62,39 +66,46 @@ private fun insertHtmlLineBreak(value: TextFieldValue): TextFieldValue {
     val splitInlineClosingTag = currentLinePrefix.trim().isNotEmpty() && closesImmediately
 
     val insertion = if (splitInlineClosingTag) {
-        val currentIndent = indentForDepth(nestingDepth)
-        val closingIndent = indentForDepth((nestingDepth - 1).coerceAtLeast(0))
+        val currentIndent = indentForDepth(nestingDepth, indentUnit)
+        val closingIndent = indentForDepth((nestingDepth - 1).coerceAtLeast(0), indentUnit)
         "\n$currentIndent\n$closingIndent"
     } else {
-        "\n${indentForDepth(nestingDepth)}"
+        "\n${indentForDepth(nestingDepth, indentUnit)}"
     }
 
     return replaceSelection(
         value = value,
         replacement = insertion,
-        cursorOffset = 1 + indentForDepth(nestingDepth).length,
+        cursorOffset = 1 + indentForDepth(nestingDepth, indentUnit).length,
     )
 }
 
-private fun indentHtmlSelection(value: TextFieldValue): TextFieldValue {
+private fun indentHtmlSelection(
+    value: TextFieldValue,
+    indentUnit: String,
+): TextFieldValue {
     return if (value.selection.collapsed) {
         replaceSelection(
             value = value,
-            replacement = HtmlIndentUnit,
-            cursorOffset = HtmlIndentUnit.length,
+            replacement = indentUnit,
+            cursorOffset = indentUnit.length,
         )
     } else {
-        transformSelectedLines(value, shift = false)
+        transformSelectedLines(value, shift = false, indentUnit = indentUnit)
     }
 }
 
-private fun unindentHtmlSelection(value: TextFieldValue): TextFieldValue {
-    return transformSelectedLines(value, shift = true)
+private fun unindentHtmlSelection(
+    value: TextFieldValue,
+    indentUnit: String,
+): TextFieldValue {
+    return transformSelectedLines(value, shift = true, indentUnit = indentUnit)
 }
 
 private fun transformSelectedLines(
     value: TextFieldValue,
     shift: Boolean,
+    indentUnit: String,
 ): TextFieldValue {
     val text = value.text
     val lineStarts = logicalLineStartOffsets(text)
@@ -123,11 +134,11 @@ private fun transformSelectedLines(
         val lineEnd = (lineStarts.getOrNull(lineIndex + 1) ?: text.length) + cumulativeDelta
         val lineText = updatedText.substring(lineStart, lineEnd)
         val edit = if (shift) {
-            unindentLineEdit(lineText)
+            unindentLineEdit(lineText, indentUnit)
         } else {
             LinePrefixEdit(
                 removedPrefixLength = 0,
-                insertedPrefix = HtmlIndentUnit,
+                insertedPrefix = indentUnit,
             )
         }
         if (edit.removedPrefixLength == 0 && edit.insertedPrefix.isEmpty()) {
@@ -183,7 +194,10 @@ private fun replaceSelection(
     )
 }
 
-private fun indentForDepth(depth: Int): String = HtmlIndentUnit.repeat(depth.coerceAtLeast(0))
+private fun indentForDepth(
+    depth: Int,
+    indentUnit: String,
+): String = indentUnit.repeat(depth.coerceAtLeast(0))
 
 private fun htmlNestingDepth(text: String): Int {
     var depth = 0
@@ -242,18 +256,21 @@ private fun lineIndexForOffset(
     return result
 }
 
-private fun unindentLineEdit(lineText: String): LinePrefixEdit {
+private fun unindentLineEdit(
+    lineText: String,
+    indentUnit: String,
+): LinePrefixEdit {
     return when {
         lineText.startsWith("\t") -> LinePrefixEdit(removedPrefixLength = 1, insertedPrefix = "")
-        lineText.startsWith(HtmlIndentUnit) -> LinePrefixEdit(
-            removedPrefixLength = HtmlIndentUnit.length,
+        lineText.startsWith(indentUnit) -> LinePrefixEdit(
+            removedPrefixLength = indentUnit.length,
             insertedPrefix = "",
         )
 
         else -> {
             val leadingSpaces = lineText.takeWhile { it == ' ' }.length
             LinePrefixEdit(
-                removedPrefixLength = leadingSpaces.coerceAtMost(HtmlIndentUnit.length),
+                removedPrefixLength = leadingSpaces.coerceAtMost(indentUnit.length),
                 insertedPrefix = "",
             )
         }

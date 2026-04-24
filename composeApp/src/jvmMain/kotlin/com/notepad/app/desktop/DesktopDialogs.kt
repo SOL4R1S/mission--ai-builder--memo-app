@@ -3,6 +3,7 @@ package com.notepad.app.desktop
 import com.notepad.app.core.AppStrings
 import com.notepad.app.core.EditorMode
 import com.notepad.app.core.StringKey
+import com.notepad.app.core.isSupportedEditorPath
 import java.awt.FileDialog
 import java.awt.Frame
 import java.awt.Toolkit
@@ -24,12 +25,7 @@ class DesktopDialogs {
     ): String? {
         val dialog = FileDialog(parent, strings[StringKey.DialogOpenFile], FileDialog.LOAD).apply {
             filenameFilter = java.io.FilenameFilter { _, name ->
-                val lowerName = name.lowercase()
-                lowerName.endsWith(".md") ||
-                    lowerName.endsWith(".markdown") ||
-                    lowerName.endsWith(".txt") ||
-                    lowerName.endsWith(".html") ||
-                    lowerName.endsWith(".htm")
+                isSupportedEditorPath(name)
             }
             isVisible = true
         }
@@ -110,6 +106,18 @@ class DesktopDialogs {
         )
     }
 
+    fun showUnsupportedFileType(
+        parent: Frame?,
+        strings: AppStrings,
+    ) {
+        JOptionPane.showMessageDialog(
+            parent,
+            strings[StringKey.ErrorUnsupportedFileType],
+            strings[StringKey.DialogErrorTitle],
+            JOptionPane.WARNING_MESSAGE,
+        )
+    }
+
     private fun FileDialog.selectedPath(): String? {
         val selectedFile = file ?: return null
         val selectedDirectory = directory ?: return null
@@ -127,15 +135,15 @@ class DesktopDialogs {
 }
 
 class DesktopClipboardService {
-    private val clipboard = Toolkit.getDefaultToolkit().systemClipboard
+    private fun clipboard() = runCatching { Toolkit.getDefaultToolkit().systemClipboard }.getOrNull()
 
     fun setText(text: String) {
-        clipboard.setContents(StringSelection(text), null)
+        clipboard()?.setContents(StringSelection(text), null)
     }
 
     fun getText(): String? {
         return runCatching {
-            clipboard.getData(DataFlavor.stringFlavor) as? String
+            clipboard()?.getData(DataFlavor.stringFlavor) as? String
         }.getOrNull()
     }
 }

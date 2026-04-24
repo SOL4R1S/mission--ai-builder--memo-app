@@ -99,6 +99,32 @@ class HtmlEditingTest {
 
         assertNull(updated)
     }
+
+    @Test
+    fun customTabSizeChangesInsertedIndentation() {
+        val original = textFieldValueWithCursor(
+            """
+            <div>
+            |
+            </div>
+            """.trimIndent()
+        )
+
+        val updated = applyHtmlEditCommand(
+            value = original,
+            command = HtmlEditCommand.Indent,
+            tabSize = 2,
+        )
+
+        assertTextWithCursor(
+            expected = """
+            <div>
+              |
+            </div>
+            """.trimIndent(),
+            actual = updated,
+        )
+    }
 }
 
 private fun textFieldValueWithCursor(markedText: String): TextFieldValue {

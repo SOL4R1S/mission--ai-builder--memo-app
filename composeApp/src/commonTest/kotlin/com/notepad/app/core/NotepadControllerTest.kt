@@ -198,6 +198,86 @@ class NotepadControllerTest {
     }
 
     @Test
+    fun openingAnotherFileCreatesAndActivatesNewTab() = runTest {
+        val gateway = FakeDocumentFileGateway().apply {
+            files["/notes/one.md"] = "# one"
+            files["/notes/two.json"] = """{"ok":true}"""
+            modifiedAt["/notes/one.md"] = 1_000L
+            modifiedAt["/notes/two.json"] = 2_000L
+        }
+        val harness = createHarness(this, gateway = gateway)
+        val controller = harness.controller
+        try {
+            controller.openDocument("/notes/one.md")
+            advanceUntilIdle()
+            val firstTabId = controller.state.value.activeTabId
+
+            controller.openDocument("/notes/two.json")
+            advanceUntilIdle()
+
+            assertEquals(2, controller.state.value.tabs.size)
+            assertEquals("/notes/two.json", controller.state.value.document.path)
+            assertEquals(SyntaxLanguage.JSON, controller.state.value.syntaxLanguage)
+
+            controller.selectTab(firstTabId)
+
+            assertEquals("/notes/one.md", controller.state.value.document.path)
+            assertEquals(SyntaxLanguage.MARKDOWN, controller.state.value.syntaxLanguage)
+        } finally {
+            harness.close()
+            advanceUntilIdle()
+        }
+    }
+
+    @Test
+    fun editorSettingsPersistAndClamp() = runTest {
+        val settingsStore = FakeSettingsStore()
+        val harness = createHarness(this, settingsStore = settingsStore)
+        val controller = harness.controller
+        try {
+            controller.setFontSizeSp(22)
+            controller.setTabSize(7)
+            controller.setThemeMode(ThemeMode.DARK)
+
+            assertEquals(22, controller.state.value.fontSizeSp)
+            assertEquals(7, controller.state.value.tabSize)
+            assertEquals(ThemeMode.DARK, controller.state.value.themeMode)
+            assertEquals(22, settingsStore.load().fontSizeSp)
+            assertEquals(7, settingsStore.load().tabSize)
+            assertEquals(ThemeMode.DARK, settingsStore.load().themeMode)
+
+            controller.setFontSizeSp(200)
+            controller.setTabSize(1)
+
+            assertEquals(24, controller.state.value.fontSizeSp)
+            assertEquals(2, controller.state.value.tabSize)
+        } finally {
+            harness.close()
+            advanceUntilIdle()
+        }
+    }
+
+    @Test
+    fun replaceAllRespectsFindOptions() = runTest {
+        val harness = createHarness(this)
+        val controller = harness.controller
+        try {
+            controller.replaceSelectionWith("Note note notebook")
+            controller.updateFindQuery("note")
+            controller.updateReplacementText("entry")
+            controller.setFindCaseSensitive(true)
+            controller.setFindWholeWord(true)
+
+            controller.replaceAllMatches()
+
+            assertEquals("Note entry notebook", controller.currentText())
+        } finally {
+            harness.close()
+            advanceUntilIdle()
+        }
+    }
+
+    @Test
     fun skipStartupDialogSettingControlsInitialVisibilityAndPersists() = runTest {
         val settingsStore = FakeSettingsStore(
             AppSettings(
@@ -295,5 +375,14 @@ private class FakeDocumentFileGateway : DocumentFileGateway {
 
     override suspend fun lastModified(path: String): Long? = modifiedAt[path]
 
+    override suspend fun listDirectory(path: String): List<FileSystemEntry> = emptyList()
+
     override fun exists(path: String): Boolean = files.containsKey(path)
+
+    override fun isDirectory(path: String): Boolean = false
+
+    override fun workingDirectory(): String = "/notes"
+
+    override fun parentDirectory(path: String): String? = path.substringBeforeLast('/', "")
+        .ifBlank { null }
 }

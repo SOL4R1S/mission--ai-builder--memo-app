@@ -3,6 +3,7 @@ package com.notepad.app.desktop
 import com.notepad.app.core.AppLanguage
 import com.notepad.app.core.AppSettings
 import com.notepad.app.core.EditorMode
+import com.notepad.app.core.ThemeMode
 import com.notepad.app.core.ViewMode
 import com.notepad.app.core.WindowPlacementPreference
 import java.util.prefs.AbstractPreferences
@@ -18,11 +19,15 @@ class PreferencesSettingsStoreTest {
         val store = PreferencesSettingsStore(rootPreferences.node("com/notepad/app/test"))
         val expected = AppSettings(
             language = AppLanguage.KO,
+            themeMode = ThemeMode.DARK,
             editorMode = EditorMode.HTML,
             viewMode = ViewMode.Split,
             softWrap = false,
+            fontSizeSp = 18,
+            tabSize = 6,
             skipStartupDialog = true,
             recentFiles = listOf("/notes/one.md", "/notes/two.md"),
+            explorerRootPath = "/notes",
             windowPlacement = WindowPlacementPreference(
                 widthDp = 1440,
                 heightDp = 920,
@@ -45,8 +50,28 @@ class PreferencesSettingsStoreTest {
         val loaded = PreferencesSettingsStore(preferences).load()
 
         assertEquals(AppLanguage.EN, loaded.language)
+        assertEquals(ThemeMode.SYSTEM, loaded.themeMode)
         assertTrue(loaded.softWrap)
         assertEquals(ViewMode.EditorOnly, loaded.viewMode)
+        assertEquals(14, loaded.fontSizeSp)
+        assertEquals(4, loaded.tabSize)
+    }
+
+    @Test
+    fun oversizedStoredValuesAreClamped() {
+        val rootPreferences = InMemoryPreferences(parent = null, name = "")
+        val preferences = rootPreferences.node("com/notepad/app/test")
+        preferences.putInt("fontSize", 99)
+        preferences.putInt("tabSize", 1)
+        preferences.putInt("windowWidth", 99_999)
+        preferences.putInt("windowHeight", 1)
+
+        val loaded = PreferencesSettingsStore(preferences).load()
+
+        assertEquals(24, loaded.fontSizeSp)
+        assertEquals(2, loaded.tabSize)
+        assertEquals(4_096, loaded.windowPlacement.widthDp)
+        assertEquals(520, loaded.windowPlacement.heightDp)
     }
 }
 

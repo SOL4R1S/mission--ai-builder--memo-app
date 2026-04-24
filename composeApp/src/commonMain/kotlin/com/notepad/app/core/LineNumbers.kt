@@ -53,6 +53,7 @@ fun queryMatches(
     text: String,
     query: String,
     ignoreCase: Boolean = true,
+    wholeWord: Boolean = false,
 ): List<TextRange> {
     if (query.isBlank()) {
         return emptyList()
@@ -65,8 +66,24 @@ fun queryMatches(
         if (matchIndex < 0) {
             break
         }
-        matches += TextRange(matchIndex, matchIndex + query.length)
-        searchFrom = matchIndex + query.length.coerceAtLeast(1)
+        val matchEnd = matchIndex + query.length
+        if (!wholeWord || isWholeWordMatch(text, matchIndex, matchEnd)) {
+            matches += TextRange(matchIndex, matchEnd)
+        }
+        searchFrom = matchEnd.coerceAtLeast(matchIndex + 1)
     }
     return matches
 }
+
+private fun isWholeWordMatch(
+    text: String,
+    start: Int,
+    end: Int,
+): Boolean {
+    val previous = text.getOrNull(start - 1)
+    val next = text.getOrNull(end)
+    return (previous == null || !previous.isWordCharacter()) &&
+        (next == null || !next.isWordCharacter())
+}
+
+private fun Char.isWordCharacter(): Boolean = isLetterOrDigit() || this == '_' || this == '-'

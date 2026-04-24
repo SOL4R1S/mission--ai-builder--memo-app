@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
+import com.notepad.app.core.ThemeMode
 
 private val LightColors = lightColorScheme(
     primary = Color(0xFF1F5F8B),
@@ -54,9 +55,16 @@ private val AppTypography = Typography(
 )
 
 @Composable
-fun NotepadTheme(content: @Composable () -> Unit) {
+fun NotepadTheme(
+    themeMode: ThemeMode,
+    content: @Composable () -> Unit,
+) {
     MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors,
+        colorScheme = when (themeMode) {
+            ThemeMode.SYSTEM -> if (isSystemInDarkTheme()) DarkColors else LightColors
+            ThemeMode.DARK -> DarkColors
+            ThemeMode.LIGHT -> LightColors
+        },
         typography = AppTypography,
         content = content,
     )
